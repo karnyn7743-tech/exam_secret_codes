@@ -698,7 +698,7 @@ class _StudentSetupDialog extends StatefulWidget {
 }
 
 class _StudentSetupDialogState extends State<_StudentSetupDialog> {
-  String? _excelPath, _subject, _grade, _period;
+  String? _excelPath, _excelName, _subject, _grade, _period;
   List<String> _subjects = [], _grades = [], _periods = [];
   bool _loading = false;
   bool _studentDataOnLastPage = false;
@@ -711,6 +711,7 @@ class _StudentSetupDialogState extends State<_StudentSetupDialog> {
       if (selection == null) return;
       setState(() {
         _excelPath = null;
+        _excelName = null;
         _subject = null;
         _grade = null;
         _period = null;
@@ -721,7 +722,7 @@ class _StudentSetupDialogState extends State<_StudentSetupDialog> {
       final subjects = await StudentExcelService.getSubjectSheetNames(selection.reference);
       if (!mounted) return;
       if (subjects.isEmpty) throw Exception('لم يُعثر على أوراق مواد تحتوي على كشف الطلاب المتوقع.');
-      setState(() { _excelPath = selection.reference; _subjects = subjects; });
+      setState(() { _excelPath = selection.reference; _excelName = selection.name; _subjects = subjects; });
     } catch (e) {
       if (mounted) setState(() => _error = 'تعذر قراءة ملف Excel: $e');
     } finally { if (mounted) setState(() => _loading = false); }
@@ -765,7 +766,7 @@ class _StudentSetupDialogState extends State<_StudentSetupDialog> {
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               SizedBox(width: double.infinity, child: OutlinedButton.icon(
                 onPressed: _loading ? null : _chooseExcel, icon: const Icon(Icons.table_view),
-                label: Text(_excelPath == null ? '١ - اختيار ملف Excel' : 'تم اختيار ملف Excel'),
+                label: Text(_excelPath == null ? '١ - اختيار ملف Excel' : 'تم اختيار: ${_excelName ?? 'ملف Excel'}', overflow: TextOverflow.ellipsis),
               )),
               const SizedBox(height: 12),
               _dropdown(label: '٢ - المادة / ورقة العمل', value: _subject, values: _subjects, onChanged: _excelPath == null ? null : _selectSubject),
