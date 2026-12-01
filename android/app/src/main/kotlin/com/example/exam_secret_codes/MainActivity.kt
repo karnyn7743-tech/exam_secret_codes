@@ -123,26 +123,11 @@ class MainActivity : FlutterActivity() {
                             result.error("INVALID_URI", "مرجع ملف Excel غير صالح.", null)
                             return@setMethodCallHandler
                         }
-                        var cursor: Cursor? = null
-                        try {
-                            cursor = contentResolver.query(
-                                Uri.parse(uriText),
-                                arrayOf(OpenableColumns.DISPLAY_NAME),
-                                null, null, null
-                            )
-                            val name = if (cursor != null && cursor.moveToFirst()) {
-                                val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                                if (index >= 0) cursor.getString(index) else null
-                            } else null
-                            if (name.isNullOrBlank()) {
-                                result.error("EXCEL_NAME_UNAVAILABLE", "تعذر قراءة الاسم الحقيقي للملف.", null)
-                            } else {
-                                result.success(name)
-                            }
-                        } catch (e: Exception) {
-                            result.error("EXCEL_NAME_FAILED", e.message ?: "تعذر قراءة اسم الملف.", null)
-                        } finally {
-                            cursor?.close()
+                        val name = queryExcelDisplayName(Uri.parse(uriText))
+                        if (name.isNullOrBlank()) {
+                            result.error("EXCEL_NAME_UNAVAILABLE", "تعذر قراءة الاسم الحقيقي للملف من مدير المستندات.", null)
+                        } else {
+                            result.success(name)
                         }
                         return@setMethodCallHandler
                     }
