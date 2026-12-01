@@ -4,6 +4,7 @@ import android.content.Intent
 import android.database.Cursor
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.provider.DocumentsContract
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -347,9 +348,22 @@ class MainActivity : FlutterActivity() {
                 arrayOf(OpenableColumns.DISPLAY_NAME),
                 null, null, null
             )
-            if (cursor != null && cursor.moveToFirst()) {
+            val queriedName = if (cursor != null && cursor.moveToFirst()) {
                 val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
                 if (index >= 0) cursor.getString(index) else null
+            } else null
+            if (!queriedName.isNullOrBlank()) {
+                queriedName
+            } else if (DocumentsContract.isDocumentUri(this, uri)) {
+                // External-storage providers may expose IDs such as primary:Download/book.xlsx.
+                // Extract only the final document name; never display the provider's internal ID.
+                val documentId = DocumentsContract.getDocumentId(uri)
+                val decodedId = Uri.decode(documentId)
+                val candidate = decodedId.substringAfter(':', decodedId).substringAfterLast('/')
+                candidate.takeIf {
+                    it.isNotBlank() && !it.contains(':') &&
+                        (it.endsWith(".xlsx", true) || it.endsWith(".xlsm", true))
+                }
             } else null
         } catch (_: Exception) {
             null
