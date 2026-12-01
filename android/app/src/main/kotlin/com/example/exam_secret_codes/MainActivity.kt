@@ -116,6 +116,35 @@ class MainActivity : FlutterActivity() {
                         }
                         return@setMethodCallHandler
                     }
+                    "getExcelDocumentName" -> {
+                        val uriText = call.argument<String>("uri")
+                        if (uriText.isNullOrBlank()) {
+                            result.error("INVALID_URI", "مرجع ملف Excel غير صالح.", null)
+                            return@setMethodCallHandler
+                        }
+                        var cursor: Cursor? = null
+                        try {
+                            cursor = contentResolver.query(
+                                Uri.parse(uriText),
+                                arrayOf(OpenableColumns.DISPLAY_NAME),
+                                null, null, null
+                            )
+                            val name = if (cursor != null && cursor.moveToFirst()) {
+                                val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                                if (index >= 0) cursor.getString(index) else null
+                            } else null
+                            if (name.isNullOrBlank()) {
+                                result.error("EXCEL_NAME_UNAVAILABLE", "تعذر قراءة الاسم الحقيقي للملف.", null)
+                            } else {
+                                result.success(name)
+                            }
+                        } catch (e: Exception) {
+                            result.error("EXCEL_NAME_FAILED", e.message ?: "تعذر قراءة اسم الملف.", null)
+                        } finally {
+                            cursor?.close()
+                        }
+                        return@setMethodCallHandler
+                    }
                     "readExcelDocument" -> {
                         val uriText = call.argument<String>("uri")
                         if (uriText.isNullOrBlank()) {
@@ -196,8 +225,8 @@ class MainActivity : FlutterActivity() {
         }
 
         val uri = data.data!!
-        val grantedFlags = data.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION
-        if (grantedFlags == 0) {
+        val readFlag = Intent.FLAG_GRANT_READ_URI_PERMISSION
+        if ((data.flags and readFlag) == 0) {
             callback.error(
                 "EXCEL_READ_PERMISSION_MISSING",
                 "لم يمنح مزود الملفات صلاحية قراءة الملف المحدد. اختر الملف من مدير ملفات موثوق.",
@@ -205,35 +234,23 @@ class MainActivity : FlutterActivity() {
             )
             return
         }
-        try {
-            contentResolver.takePersistableUriPermission(uri, grantedFlags)
-        } catch (_: Exception) {
-            // Some providers grant access for the current app session only.
-        }
-
-        var displayName = "workbook.xlsx"
-        var cursor: Cursor? = null
-        try {
-            cursor = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-            if (cursor != null && cursor.moveToFirst()) {
-                val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                if (index >= 0) displayName = cursor.getString(index) ?: displayName
+        if ((data.flags and Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION) != 0) {
+            try {
+                contentResolver.takePersistableUriPermission(uri, readFlag)
+            } catch (_: Exception) {
+                // Session-only permission is supported; the user can reselect after app restart.
             }
-        } catch (_: Exception) {
-        } finally {
-            cursor?.close()
         }
-
-        val extension = displayName.substringAfterLast('.', "").lowercase()
-        if (extension != "xlsx" && extension != "xlsm") {
-            callback.error(
-                "UNSUPPORTED_EXCEL_FORMAT",
-                "الصيغة المدعومة هي XLSX أو XLSM.",
-                null
-            )
+        val displayName = queryExcelDisplayName(uri)
+        if (displayName.isNullOrBlank()) {
+            callback.error("EXCEL_NAME_UNAVAILABLE", "تعذر قراءة الاسم الحقيقي لملف Excel.", null)
             return
         }
-
+        val extension = displayName.substringAfterLast('.', "").lowercase()
+        if (extension != "xlsx" && extension != "xlsm") {
+            callback.error("UNSUPPORTED_EXCEL_FORMAT", "الصيغة المدعومة هي XLSX أو XLSM.", null)
+            return
+        }
         callback.success(mapOf("uri" to uri.toString(), "name" to displayName))
     }
 
@@ -319,6 +336,25 @@ class MainActivity : FlutterActivity() {
                 mapOf("valid" to valid, "type" to "trial", "expiresAt" to expiresAt)
             }
             else -> mapOf("valid" to false)
+        }
+    }
+
+    private fun queryExcelDisplayName(uri: Uri): String? {
+        var cursor: Cursor? = null
+        return try {
+            cursor = contentResolver.query(
+                uri,
+                arrayOf(OpenableColumns.DISPLAY_NAME),
+                null, null, null
+            )
+            if (cursor != null && cursor.moveToFirst()) {
+                val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (index >= 0) cursor.getString(index) else null
+            } else null
+        } catch (_: Exception) {
+            null
+        } finally {
+            cursor?.close()
         }
     }
 
